@@ -401,22 +401,25 @@ def build_prompt(event: dict[str, object], agent: str) -> str:
     )
 
 
-def run_agent(prompt: str, agent: str, executable: Path) -> bool:
+def build_agent_command(prompt: str, agent: str, executable: Path) -> list[str]:
     prefix = command_prefix(executable)
     if agent == "claude":
-        command = prefix + ["--chrome", "--permission-mode", "acceptEdits", "-p", prompt]
-    else:
-        command = prefix + [
-            "exec",
-            "--skip-git-repo-check",
-            "-C",
-            str(Path.home()),
-            "-s",
-            "danger-full-access",
-            "-a",
-            "never",
-            prompt,
-        ]
+        return prefix + ["--chrome", "--permission-mode", "acceptEdits", "-p", prompt]
+    return prefix + [
+        "exec",
+        "--skip-git-repo-check",
+        "-C",
+        str(Path.home()),
+        "-s",
+        "danger-full-access",
+        "-c",
+        'approval_policy="never"',
+        prompt,
+    ]
+
+
+def run_agent(prompt: str, agent: str, executable: Path) -> bool:
+    command = build_agent_command(prompt, agent, executable)
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=1800)
     except subprocess.TimeoutExpired:
@@ -581,6 +584,9 @@ END:VCALENDAR
     assert payload["events"][0]["description"] == "Rowdy Rewards 134436"
     assert "/test-site-geolocation" in build_prompt(events[0], "claude")
     assert "$test-site-geolocation" in build_prompt(events[0], "codex")
+    codex_command = build_agent_command("test prompt", "codex", Path("/usr/bin/codex"))
+    assert "-a" not in codex_command
+    assert 'approval_policy="never"' in codex_command
     print("Self-test passed")
 
 
