@@ -10,7 +10,7 @@ The calendar entry is the schedule. The hook does not create cron jobs or one au
 - Codex Desktop or the Codex CLI installed and signed in.
 - Google Chrome with the Codex browser extension connected.
 - An authenticated Rowdy Rewards session in Chrome.
-- The [`test-site-geolocation`](https://github.com/ZachSpero/test-site-geolocation) skill installed at `~/.codex/skills/test-site-geolocation`.
+- The [`test-site-geolocation`](https://github.com/ZachSpero/auto-t-credits/tree/main/test-site-geolocation) skill installed at `~/.codex/skills/test-site-geolocation`.
 - A Google Calendar account connected to both Codex and Calendar.app.
 
 ## 1. Install the skills

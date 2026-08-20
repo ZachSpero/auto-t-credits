@@ -21,8 +21,8 @@ The calendar event is the schedule. The package does not create cron jobs, recur
 Clone the repository:
 
 ```bash
-git clone https://github.com/ZachSpero/test-site-geolocation.git
-cd test-site-geolocation
+git clone https://github.com/ZachSpero/auto-t-credits.git
+cd auto-t-credits
 ```
 
 Alternatively, download the repository ZIP from GitHub and extract it.
