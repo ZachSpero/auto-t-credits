@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rowdy Rewards Test"
+  short_description: "Run the authorized Rowdy Rewards QA workflow"
+  default_prompt: "Use $test-site-geolocation to test the relevant Rowdy Rewards event and report the observed result."
