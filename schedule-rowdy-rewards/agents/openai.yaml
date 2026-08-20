@@ -1,0 +1,4 @@
+interface:
+  display_name: "Schedule Rowdy Rewards"
+  short_description: "Sync Rowdy Rewards events and test triggers"
+  default_prompt: "Use $schedule-rowdy-rewards to sync upcoming Rowdy Rewards events to my calendar and schedule their test runs."
