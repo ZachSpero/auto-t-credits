@@ -1,157 +1,149 @@
-# Schedule Rowdy Rewards
+# Portable Rowdy Rewards Calendar Hook
 
-This Codex skill reads upcoming Rowdy Rewards events, adds or updates them on Google Calendar, and installs a local Calendar.app hook that runs `$test-site-geolocation` when each physical event starts.
+This skill synchronizes Rowdy Rewards events and runs `test-site-geolocation` when a physical event begins. It supports Codex and Claude Code on macOS, Windows, and Linux.
 
-The calendar entry is the schedule. The hook does not create cron jobs or one automation per event.
+Read the repository’s main [setup guide](../README.md) first. This document covers advanced hook configuration and troubleshooting.
 
-## Requirements
+## Event sources
 
-- macOS with Calendar.app.
-- Codex Desktop or the Codex CLI installed and signed in.
-- Google Chrome with the Codex browser extension connected.
-- An authenticated Rowdy Rewards session in Chrome.
-- The [`test-site-geolocation`](https://github.com/ZachSpero/auto-t-credits/tree/main/test-site-geolocation) skill installed at `~/.codex/skills/test-site-geolocation`.
-- A Google Calendar account connected to both Codex and Calendar.app.
+The watcher supports three sources:
 
-## 1. Install the skills
+- `registry`: reads `~/.rowdy-rewards/events.json`. This is the default and is refreshed by the scheduling skill.
+- `ics-file`: reads a local standard ICS calendar file.
+- `ics-url`: reads a standard ICS feed over HTTPS.
 
-Place this folder at:
+All sources must contain titles beginning with `Rowdy Rewards:` and the description marker `Rowdy Rewards <numeric-event-id>`. Online events remain visible but do not invoke geolocation testing.
+
+## Registry JSON format
+
+The scheduling skill passes a list like this to `--sync-json`:
+
+```json
+[
+  {
+    "id": "134436",
+    "title": "Soccer vs. Milwaukee",
+    "start": "2026-08-20T19:00:00-04:00",
+    "location": "Regal Soccer Stadium",
+    "detail_url": "https://utrowdyrewards.com/events/134436",
+    "description": "Rowdy Rewards 134436",
+    "online": false
+  }
+]
+```
+
+Import and export commands:
+
+```bash
+python3 rowdy_rewards_calendar_hook.py --sync-json /path/to/events.json
+python3 rowdy_rewards_calendar_hook.py --export-ics
+```
+
+Use `py -3` instead of `python3` on Windows.
+
+## Installer options
 
 ```text
-~/.codex/skills/schedule-rowdy-rewards
+--agent auto|codex|claude
+--agent-bin /absolute/path/to/executable
+--source registry|ics-url|ics-file
+--source-value URL_OR_PATH
+--interval SECONDS
+--uninstall
 ```
 
-Install the required test skill at:
+`auto` prefers Codex when both CLIs are installed. Specify `--agent claude` when the watcher must launch Claude Code.
 
-```text
-~/.codex/skills/test-site-geolocation
-```
+The minimum interval is ten seconds. The default is thirty seconds.
 
-Each folder must contain its own `SKILL.md` at the shown root.
+## Native service checks
 
-## 2. Connect the accounts
-
-1. Sign in to Rowdy Rewards in Google Chrome.
-2. Confirm the Codex Chrome extension is connected.
-3. Connect Google Calendar to Codex.
-4. Add the same Google account to macOS under **System Settings > Internet Accounts** and enable **Calendars**.
-5. Open Calendar.app once and wait for the Google calendar to synchronize.
-
-The calendar name used by Calendar.app is often the Google email address, but it can differ.
-
-## 3. Find the Calendar.app name
-
-Run:
-
-```bash
-/usr/bin/python3 ~/.codex/skills/schedule-rowdy-rewards/scripts/rowdy_rewards_calendar_hook.py --list-calendars
-```
-
-Copy the exact name of the calendar where the Rowdy Rewards entries will appear.
-
-macOS may ask whether Terminal or Python can control Calendar.app. Allow access. The installed hook cannot read events until this permission is granted.
-
-## 4. Install the calendar hook
-
-Replace the example calendar name with the exact value from the previous step:
-
-```bash
-/usr/bin/python3 ~/.codex/skills/schedule-rowdy-rewards/scripts/install_hook.py --calendar "you@example.com"
-```
-
-The installer:
-
-- Stores the selected calendar name under `~/.codex/config/`.
-- Installs one LaunchAgent under `~/Library/LaunchAgents/`.
-- Checks Calendar.app every 30 seconds.
-- Runs only events whose title begins with `Rowdy Rewards:` and whose description contains `Rowdy Rewards <event-id>`.
-- Skips online events.
-- Records a Calendar event UID only after the Codex test finishes successfully.
-
-If Codex is installed somewhere unusual, pass its executable explicitly:
-
-```bash
-/usr/bin/python3 ~/.codex/skills/schedule-rowdy-rewards/scripts/install_hook.py \
-  --calendar "you@example.com" \
-  --codex-bin "/absolute/path/to/codex"
-```
-
-## 5. Validate the installation
-
-Run the deterministic self-test:
-
-```bash
-/usr/bin/python3 ~/.codex/skills/schedule-rowdy-rewards/scripts/rowdy_rewards_calendar_hook.py --self-test
-```
-
-Then verify the live configuration and synchronized events:
-
-```bash
-/usr/bin/python3 ~/.codex/skills/schedule-rowdy-rewards/scripts/rowdy_rewards_calendar_hook.py --check
-```
-
-The check should show the selected calendar and matched Rowdy Rewards events. If it reports zero events immediately after a sync, open Calendar.app and allow the Google account time to refresh.
-
-Confirm the LaunchAgent is loaded:
+### macOS
 
 ```bash
 launchctl print "gui/$(id -u)/com.openai.rowdy-rewards-calendar-hook"
 ```
 
-## 6. Sync the Rowdy Rewards schedule
-
-In Codex, invoke:
+The LaunchAgent file is:
 
 ```text
-$schedule-rowdy-rewards
+~/Library/LaunchAgents/com.openai.rowdy-rewards-calendar-hook.plist
 ```
 
-The skill reads `https://utrowdyrewards.com/events`, deduplicates by source event ID, and synchronizes the upcoming events to the selected Google Calendar. Physical events become eligible for the calendar hook. Online events remain calendar-only.
+### Linux with systemd
 
-When Rowdy Rewards adds or changes events, invoke the skill again. Existing records are updated by source event ID instead of duplicated.
+```bash
+systemctl --user status rowdy-rewards-calendar-hook.service
+journalctl --user -u rowdy-rewards-calendar-hook.service
+```
 
-## How triggering works
+The user-service file is:
 
-At the start time of a matching physical event, the local watcher launches Codex with the exact event ID, detail URL, title, venue, and scheduled time. Codex invokes `$test-site-geolocation`, verifies the live event details, performs the authorized test, reports the result, and restores Chrome Sensors to **No override**.
+```text
+~/.config/systemd/user/rowdy-rewards-calendar-hook.service
+```
 
-The Mac must be awake, Calendar.app must be synchronized, Codex must be signed in, and Chrome must be available. A missed trigger window is not replayed later.
+For Linux systems without systemd, start the watcher through the desktop environment’s login applications or run it manually:
 
-## Logs and state
+```bash
+python3 rowdy_rewards_calendar_hook.py --watch
+```
 
-- Hook log: `~/.codex/logs/rowdy_rewards_calendar_hook.log`
-- LaunchAgent log: `~/.codex/logs/rowdy_rewards_calendar_hook.launchd.log`
-- Handled-event state: `~/.codex/state/rowdy_rewards_calendar_hook.json`
-- Configuration: `~/.codex/config/rowdy_rewards_calendar_hook.json`
+### Windows
 
-## Troubleshooting
+The installer places `RowdyRewardsCalendarHook.cmd` in the current user’s Startup folder. Confirm `pythonw.exe`, Codex or Claude Code, and the browser are available to that user.
 
-### Calendar access fails
+Run a visible manual watcher for troubleshooting:
 
-Open **System Settings > Privacy & Security > Automation** and allow the relevant terminal or Python process to control Calendar.app. Then rerun `--check`.
+```powershell
+py -3 .\rowdy_rewards_calendar_hook.py --watch
+```
 
-### The calendar contains events, but `--check` reports zero
+## Claude Code checks
 
-- Confirm the configured Calendar.app calendar name is exact.
-- Open Calendar.app and verify the events are visible there.
-- Confirm titles begin with `Rowdy Rewards:`.
-- Confirm descriptions contain `Rowdy Rewards <numeric-event-id>`.
+Run these interactively before relying on an unattended trigger:
 
-### Codex does not start
+```text
+claude --chrome
+/chrome
+/skills
+/test-site-geolocation
+```
 
-Run `codex --version`. If that fails, reinstall or update Codex. If the executable is outside the usual path, reinstall the hook with `--codex-bin`.
+Confirm Claude is signed in with a direct Anthropic account, the intended Chromium browser is selected, and site permissions for Rowdy Rewards are approved. Claude in Chrome does not work inside WSL.
 
-### Chrome testing cannot begin
+The watcher uses `claude --chrome --permission-mode acceptEdits -p <prompt>`. If a browser or account prompt still needs human input, the run will not be marked handled and can be retried inside the three-minute window.
 
-Open Chrome, sign in to Rowdy Rewards, and confirm the Codex browser extension is connected. The watcher does not store browser credentials.
+## Codex checks
 
-### A physical event should run again during testing
+Confirm `codex --version` succeeds and that the connected browser can run `$test-site-geolocation` interactively. If the CLI is not on the service process’s path, reinstall with `--agent-bin`.
 
-Remove only that event UID from `~/.codex/state/rowdy_rewards_calendar_hook.json`, then place a matching test event inside the three-minute trigger window. Do not delete the entire state file when other events must remain handled.
+## Direct ICS mode
+
+Private ICS URLs often grant read access to the entire calendar. Treat them like passwords. Store one only through the local installer configuration and never commit it.
+
+The parser supports folded ICS lines, UTC timestamps, local timestamps, `America/New_York` timestamps, escaped text, and the standard `UID`, `DTSTART`, `SUMMARY`, `LOCATION`, and `DESCRIPTION` fields. All-day events are ignored because they have no precise trigger time.
+
+## Test and diagnosis
+
+```bash
+python3 rowdy_rewards_calendar_hook.py --self-test
+python3 rowdy_rewards_calendar_hook.py --check
+python3 rowdy_rewards_calendar_hook.py --dry-run
+```
+
+`--dry-run` prints prompts only for events currently inside the trigger window. It does not run an agent or mark events handled.
+
+Inspect `~/.rowdy-rewards/hook.log` for watcher failures and agent output. The registry and state files are JSON and can be inspected with any text editor.
+
+## Retesting one event
+
+Remove only the relevant event UID from `~/.rowdy-rewards/state.json`, then place the event inside the three-minute trigger window. Preserve other handled entries.
 
 ## Uninstall
 
 ```bash
-/usr/bin/python3 ~/.codex/skills/schedule-rowdy-rewards/scripts/install_hook.py --uninstall
+python3 install_hook.py --uninstall
 ```
 
-Uninstalling removes the LaunchAgent. It leaves logs, configuration, state, calendar events, and both skills in place.
+Uninstalling removes the operating system startup entry and stops the known watcher process where supported. Local data and calendar records remain available.
